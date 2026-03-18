@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+dist/
+build/
+frontend/dist/
+infrastructure/dist/
+infrastructure/cdk.out/
+
+# Env files
+.env
+.env.local
+.env.*.local
+*.env
+
+# AWS CDK
+cdk.out/
+*.d.ts
+*.js
+!jest.config.js
+
+# Misc
+.DS_Store
+*.log
+.vscode/
+.idea/

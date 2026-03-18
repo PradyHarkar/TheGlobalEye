@@ -1,0 +1,16 @@
+@import "tailwindcss";
+
+:root {
+  --bg-primary: #000000;
+  --bg-secondary: #0a0a0a;
+  --bg-card: #111111;
+  --border: #222222;
+  --text-primary: #ffffff;
+  --text-secondary: #aaaaaa;
+  --accent-blue: #005288;
+  --accent-light: #4d9fcd;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #000; color: #fff; font-family: 'Barlow', -apple-system, sans-serif; }
+#root { min-height: 100vh; }
