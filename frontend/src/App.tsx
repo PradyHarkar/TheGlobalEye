@@ -14,6 +14,19 @@ import CommanderDashboard from './pages/dashboard/CommanderDashboard';
 import ActionerDashboard from './pages/dashboard/ActionerDashboard';
 import CompareImages from './pages/features/CompareImages';
 
+// Analyst pages
+import DataSourcesPage from './pages/analyst/DataSourcesPage';
+import InsightsConfigPage from './pages/analyst/InsightsConfigPage';
+import UploadDataPage from './pages/analyst/UploadDataPage';
+
+// Commander pages
+import LiveIssuesPage from './pages/commander/LiveIssuesPage';
+import ReportsPage from './pages/commander/ReportsPage';
+
+// Actioner pages
+import MyActionsPage from './pages/actioner/MyActionsPage';
+import HistoryPage from './pages/actioner/HistoryPage';
+
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const { status } = useAuth();
   if (status === 'loading') {
@@ -62,7 +75,7 @@ function AppRoutes() {
       {/* Role-based root redirect */}
       <Route path="/" element={<RoleRedirect />} />
 
-      {/* Protected */}
+      {/* Protected — Dashboards */}
       <Route
         path="/dashboard/analyst"
         element={
@@ -99,6 +112,82 @@ function AppRoutes() {
           <ProtectedRoute>
             <AppShell breadcrumb="Imagery Analysis">
               <CompareImages />
+            </AppShell>
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Protected — Analyst */}
+      <Route
+        path="/data-sources"
+        element={
+          <ProtectedRoute>
+            <AppShell breadcrumb="Data Sources">
+              <DataSourcesPage />
+            </AppShell>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/insights-config"
+        element={
+          <ProtectedRoute>
+            <AppShell breadcrumb="Insights Configuration">
+              <InsightsConfigPage />
+            </AppShell>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/upload"
+        element={
+          <ProtectedRoute>
+            <AppShell breadcrumb="Upload Data">
+              <UploadDataPage />
+            </AppShell>
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Protected — Commander */}
+      <Route
+        path="/issues"
+        element={
+          <ProtectedRoute>
+            <AppShell breadcrumb="Live Issues">
+              <LiveIssuesPage />
+            </AppShell>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/reports"
+        element={
+          <ProtectedRoute>
+            <AppShell breadcrumb="Reports">
+              <ReportsPage />
+            </AppShell>
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Protected — Actioner */}
+      <Route
+        path="/actions"
+        element={
+          <ProtectedRoute>
+            <AppShell breadcrumb="My Actions">
+              <MyActionsPage />
+            </AppShell>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/history"
+        element={
+          <ProtectedRoute>
+            <AppShell breadcrumb="Action History">
+              <HistoryPage />
             </AppShell>
           </ProtectedRoute>
         }
