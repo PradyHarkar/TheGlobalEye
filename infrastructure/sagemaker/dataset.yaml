@@ -1,0 +1,20 @@
+# YOLOv8 dataset configuration
+# Upload this file to: s3://global-eye-training-{ACCOUNT}/training/dataset.yaml
+# Place annotated images in:  s3://global-eye-training-{ACCOUNT}/training/train/images/
+# Place annotations in:       s3://global-eye-training-{ACCOUNT}/training/train/labels/
+# Place validation images in: s3://global-eye-training-{ACCOUNT}/training/val/images/
+# Place validation labels in: s3://global-eye-training-{ACCOUNT}/training/val/labels/
+
+path: /opt/ml/input/data/training
+train: train/images
+val: val/images
+
+nc: 7
+names:
+  - leak_confirmed     # 0: Visible water escaping from infrastructure
+  - leak_suspected     # 1: Wet patches / thermal anomalies (possible leak)
+  - pipe_visible       # 2: Exposed pipeline (asset identification)
+  - pipe_corroded      # 3: Rust / degradation on metal pipes
+  - crack_structural   # 4: Concrete / asphalt damage
+  - thermal_anomaly    # 5: Temperature differential (hot/cold spots)
+  - pooling_water      # 6: Water accumulation near infrastructure

@@ -13,6 +13,9 @@ import AnalystDashboard from './pages/dashboard/AnalystDashboard';
 import CommanderDashboard from './pages/dashboard/CommanderDashboard';
 import ActionerDashboard from './pages/dashboard/ActionerDashboard';
 import CompareImages from './pages/features/CompareImages';
+import AnalyzeFootagePage from './pages/features/AnalyzeFootagePage';
+import TestModelPage from './pages/features/TestModelPage';
+import InspectionDetailPage from './pages/features/InspectionDetailPage';
 
 // Analyst pages
 import DataSourcesPage from './pages/analyst/DataSourcesPage';
@@ -188,6 +191,38 @@ function AppRoutes() {
           <ProtectedRoute>
             <AppShell breadcrumb="Action History">
               <HistoryPage />
+            </AppShell>
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Protected — ML / Detection */}
+      <Route
+        path="/analyze-footage"
+        element={
+          <ProtectedRoute>
+            <AppShell breadcrumb="Analyze Footage">
+              <AnalyzeFootagePage />
+            </AppShell>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/test-model"
+        element={
+          <ProtectedRoute>
+            <AppShell breadcrumb="Test Model">
+              <TestModelPage />
+            </AppShell>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/inspections/:inspectionId"
+        element={
+          <ProtectedRoute>
+            <AppShell breadcrumb="Inspection Report">
+              <InspectionDetailPage />
             </AppShell>
           </ProtectedRoute>
         }

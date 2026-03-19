@@ -3,6 +3,7 @@ import { Construct } from 'constructs';
 import * as cognito from 'aws-cdk-lib/aws-cognito';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as s3 from 'aws-cdk-lib/aws-s3';
+import * as s3Notifications from 'aws-cdk-lib/aws-s3-notifications';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
@@ -10,6 +11,7 @@ import * as apigatewayv2 from 'aws-cdk-lib/aws-apigatewayv2';
 import * as apigatewayv2Integrations from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 import * as apigatewayv2Authorizers from 'aws-cdk-lib/aws-apigatewayv2-authorizers';
 import * as iam from 'aws-cdk-lib/aws-iam';
+import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
 import * as path from 'path';
 
 export class GlobalEyeStack extends cdk.Stack {
@@ -155,9 +157,141 @@ export class GlobalEyeStack extends cdk.Stack {
       removalPolicy: cdk.RemovalPolicy.DESTROY,
     });
 
+    // InspectionResults table — stores SageMaker detection output per inspection
+    const inspectionResultsTable = new dynamodb.Table(this, 'InspectionResultsTable', {
+      tableName: 'GlobalEye-InspectionResults',
+      partitionKey: {
+        name: 'inspectionId',
+        type: dynamodb.AttributeType.STRING,
+      },
+      sortKey: {
+        name: 'orgId',
+        type: dynamodb.AttributeType.STRING,
+      },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      timeToLiveAttribute: 'ttl',
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    inspectionResultsTable.addGlobalSecondaryIndex({
+      indexName: 'org-created-index',
+      partitionKey: {
+        name: 'orgId',
+        type: dynamodb.AttributeType.STRING,
+      },
+      sortKey: {
+        name: 'createdAt',
+        type: dynamodb.AttributeType.STRING,
+      },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+
+    // TestDetections table — flagged test mode runs (iPhone/dev validation)
+    const testDetectionsTable = new dynamodb.Table(this, 'TestDetectionsTable', {
+      tableName: 'GlobalEye-TestDetections',
+      partitionKey: {
+        name: 'detectionId',
+        type: dynamodb.AttributeType.STRING,
+      },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    testDetectionsTable.addGlobalSecondaryIndex({
+      indexName: 'user-created-index',
+      partitionKey: {
+        name: 'userId',
+        type: dynamodb.AttributeType.STRING,
+      },
+      sortKey: {
+        name: 'createdAt',
+        type: dynamodb.AttributeType.STRING,
+      },
+      projectionType: dynamodb.ProjectionType.ALL,
+    });
+
     // =========================================================
-    // 4. S3 BUCKET FOR FRONTEND HOSTING
+    // 4. SECRETS MANAGER
     // =========================================================
+
+    // Copernicus / ESA Sentinel-2 API credentials
+    const copernicusSecret = new secretsmanager.Secret(this, 'CopernicusSecret', {
+      secretName: '/global-eye/copernicus',
+      description: 'Copernicus Data Space API credentials for Sentinel-2 imagery',
+      secretObjectValue: {
+        client_id:     cdk.SecretValue.unsafePlainText('REPLACE_ME'),
+        client_secret: cdk.SecretValue.unsafePlainText('REPLACE_ME'),
+      },
+      removalPolicy: cdk.RemovalPolicy.RETAIN,
+    });
+
+    // Placeholder for future third-party API keys (Mapbox, Planet Labs, etc.)
+    const thirdPartySecret = new secretsmanager.Secret(this, 'ThirdPartySecret', {
+      secretName: '/global-eye/third-party',
+      description: 'Third-party API keys (Mapbox, Planet Labs, etc.)',
+      secretObjectValue: {
+        mapbox_token:   cdk.SecretValue.unsafePlainText('REPLACE_ME'),
+        planet_api_key: cdk.SecretValue.unsafePlainText('REPLACE_ME'),
+      },
+      removalPolicy: cdk.RemovalPolicy.RETAIN,
+    });
+
+    // =========================================================
+    // 4. S3 BUCKETS — FRONTEND HOSTING + ML DATA
+    // =========================================================
+
+    // ML Training data bucket (RETAIN on destroy to protect training data)
+    const trainingBucket = new s3.Bucket(this, 'TrainingBucket', {
+      bucketName: `global-eye-training-${this.account}`,
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      versioned: true,
+      removalPolicy: cdk.RemovalPolicy.RETAIN,
+      cors: [
+        {
+          allowedMethods: [s3.HttpMethods.GET, s3.HttpMethods.PUT, s3.HttpMethods.POST],
+          allowedOrigins: ['*'],
+          allowedHeaders: ['*'],
+          maxAge: 3000,
+        },
+      ],
+    });
+
+    // Test image uploads bucket
+    const testDataBucket = new s3.Bucket(this, 'TestDataBucket', {
+      bucketName: `global-eye-test-data-${this.account}`,
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      autoDeleteObjects: true,
+      cors: [
+        {
+          allowedMethods: [s3.HttpMethods.GET, s3.HttpMethods.PUT, s3.HttpMethods.POST],
+          allowedOrigins: ['*'],
+          allowedHeaders: ['*'],
+          maxAge: 3000,
+        },
+      ],
+    });
+
+    // Inspection images bucket (uploaded via portal before analysis)
+    const inspectionImagesBucket = new s3.Bucket(this, 'InspectionImagesBucket', {
+      bucketName: `global-eye-inspections-${this.account}`,
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      autoDeleteObjects: true,
+      cors: [
+        {
+          allowedMethods: [s3.HttpMethods.GET, s3.HttpMethods.PUT, s3.HttpMethods.POST],
+          allowedOrigins: ['*'],
+          allowedHeaders: ['*'],
+          maxAge: 3000,
+        },
+      ],
+    });
+
+    // S3 BUCKET FOR FRONTEND HOSTING
     const frontendBucket = new s3.Bucket(this, 'FrontendBucket', {
       bucketName: `global-eye-frontend-${this.account}`,
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
@@ -228,6 +362,15 @@ export class GlobalEyeStack extends cdk.Stack {
       USERS_TABLE: usersTable.tableName,
       ACTIONS_TABLE: actionsTable.tableName,
       DATASOURCES_TABLE: dataSourcesTable.tableName,
+      INSPECTION_RESULTS_TABLE: inspectionResultsTable.tableName,
+      TEST_DETECTIONS_TABLE: testDetectionsTable.tableName,
+      TRAINING_BUCKET: trainingBucket.bucketName,
+      TEST_DATA_BUCKET: testDataBucket.bucketName,
+      INSPECTION_IMAGES_BUCKET: inspectionImagesBucket.bucketName,
+      SAGEMAKER_ENDPOINT_NAME: 'global-eye-leak-detector',
+      SAGEMAKER_ENABLED: 'false',
+      COPERNICUS_SECRET_ARN: copernicusSecret.secretArn,
+      THIRD_PARTY_SECRET_ARN: thirdPartySecret.secretArn,
       USER_POOL_ID: userPool.userPoolId,
     };
 
@@ -243,6 +386,28 @@ export class GlobalEyeStack extends cdk.Stack {
     usersTable.grantReadWriteData(lambdaRole);
     actionsTable.grantReadWriteData(lambdaRole);
     dataSourcesTable.grantReadWriteData(lambdaRole);
+    inspectionResultsTable.grantReadWriteData(lambdaRole);
+    testDetectionsTable.grantReadWriteData(lambdaRole);
+
+    // Grant S3 permissions for ML buckets
+    trainingBucket.grantReadWrite(lambdaRole);
+    testDataBucket.grantReadWrite(lambdaRole);
+    inspectionImagesBucket.grantReadWrite(lambdaRole);
+
+    // Grant Secrets Manager read access
+    copernicusSecret.grantRead(lambdaRole);
+    thirdPartySecret.grantRead(lambdaRole);
+
+    // Grant SageMaker InvokeEndpoint permission
+    lambdaRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ['sagemaker:InvokeEndpoint'],
+        resources: [
+          `arn:aws:sagemaker:${this.region}:${this.account}:endpoint/global-eye-leak-detector`,
+        ],
+      })
+    );
 
     const getUserFn = new lambda.Function(this, 'GetUserFunction', {
       functionName: 'GlobalEye-getUser',
@@ -287,6 +452,49 @@ export class GlobalEyeStack extends cdk.Stack {
       timeout: cdk.Duration.seconds(10),
       memorySize: 256,
     });
+
+    // invoke-sagemaker-model: receives image → SageMaker endpoint → stores detections
+    const invokeSageMakerFn = new lambda.Function(this, 'InvokeSageMakerFunction', {
+      functionName: 'GlobalEye-invokeSageMakerModel',
+      runtime: lambda.Runtime.NODEJS_20_X,
+      handler: 'index.handler',
+      code: lambda.Code.fromAsset(path.join(__dirname, '../lambda/invoke-sagemaker-model')),
+      role: lambdaRole,
+      environment: lambdaEnvironment,
+      timeout: cdk.Duration.seconds(30),
+      memorySize: 512,
+    });
+
+    // extract-and-convert: triggered by S3 raw/ uploads, copies images to processed/
+    const extractConvertFn = new lambda.Function(this, 'ExtractConvertFunction', {
+      functionName: 'GlobalEye-extractAndConvert',
+      runtime: lambda.Runtime.NODEJS_20_X,
+      handler: 'index.handler',
+      code: lambda.Code.fromAsset(path.join(__dirname, '../lambda/extract-and-convert')),
+      role: lambdaRole,
+      environment: lambdaEnvironment,
+      timeout: cdk.Duration.seconds(60),
+      memorySize: 512,
+    });
+
+    // get-inspections: list or fetch inspection results
+    const getInspectionsFn = new lambda.Function(this, 'GetInspectionsFunction', {
+      functionName: 'GlobalEye-getInspections',
+      runtime: lambda.Runtime.NODEJS_20_X,
+      handler: 'index.handler',
+      code: lambda.Code.fromAsset(path.join(__dirname, '../lambda/get-inspections')),
+      role: lambdaRole,
+      environment: lambdaEnvironment,
+      timeout: cdk.Duration.seconds(10),
+      memorySize: 256,
+    });
+
+    // S3 event trigger: training bucket raw/ prefix → extractConvertFn
+    trainingBucket.addEventNotification(
+      s3.EventType.OBJECT_CREATED,
+      new s3Notifications.LambdaDestination(extractConvertFn),
+      { prefix: 'raw/' }
+    );
 
     // =========================================================
     // 7. API GATEWAY HTTP API
@@ -339,6 +547,16 @@ export class GlobalEyeStack extends cdk.Stack {
       updateActionFn
     );
 
+    const invokeSageMakerIntegration = new apigatewayv2Integrations.HttpLambdaIntegration(
+      'InvokeSageMakerIntegration',
+      invokeSageMakerFn
+    );
+
+    const getInspectionsIntegration = new apigatewayv2Integrations.HttpLambdaIntegration(
+      'GetInspectionsIntegration',
+      getInspectionsFn
+    );
+
     // Routes with Cognito authorizer
     httpApi.addRoutes({
       path: '/users/{userId}',
@@ -368,6 +586,38 @@ export class GlobalEyeStack extends cdk.Stack {
       authorizer: cognitoAuthorizer,
     });
 
+    // POST /analyze-footage — upload image for SageMaker inference
+    httpApi.addRoutes({
+      path: '/analyze-footage',
+      methods: [apigatewayv2.HttpMethod.POST],
+      integration: invokeSageMakerIntegration,
+      authorizer: cognitoAuthorizer,
+    });
+
+    // POST /test-detection — iPhone/dev test mode
+    httpApi.addRoutes({
+      path: '/test-detection',
+      methods: [apigatewayv2.HttpMethod.POST],
+      integration: invokeSageMakerIntegration,
+      authorizer: cognitoAuthorizer,
+    });
+
+    // GET /inspections — list inspections for an org
+    httpApi.addRoutes({
+      path: '/inspections',
+      methods: [apigatewayv2.HttpMethod.GET],
+      integration: getInspectionsIntegration,
+      authorizer: cognitoAuthorizer,
+    });
+
+    // GET /inspections/{inspectionId} — get single inspection detail
+    httpApi.addRoutes({
+      path: '/inspections/{inspectionId}',
+      methods: [apigatewayv2.HttpMethod.GET],
+      integration: getInspectionsIntegration,
+      authorizer: cognitoAuthorizer,
+    });
+
     // =========================================================
     // 8. CFN OUTPUTS
     // =========================================================
@@ -393,6 +643,24 @@ export class GlobalEyeStack extends cdk.Stack {
       exportName: 'GlobalEye-ApiUrl',
       value: httpApi.apiEndpoint,
       description: 'API Gateway HTTP API Endpoint',
+    });
+
+    new cdk.CfnOutput(this, 'TrainingBucketName', {
+      exportName: 'GlobalEye-TrainingBucket',
+      value: trainingBucket.bucketName,
+      description: 'ML Training data S3 bucket',
+    });
+
+    new cdk.CfnOutput(this, 'TestDataBucketName', {
+      exportName: 'GlobalEye-TestDataBucket',
+      value: testDataBucket.bucketName,
+      description: 'Test detection data S3 bucket',
+    });
+
+    new cdk.CfnOutput(this, 'InspectionImagesBucketName', {
+      exportName: 'GlobalEye-InspectionImagesBucket',
+      value: inspectionImagesBucket.bucketName,
+      description: 'Inspection images S3 bucket',
     });
   }
 }

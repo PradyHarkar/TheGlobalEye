@@ -13,6 +13,8 @@ import {
   ChevronRight,
   Eye,
   LogOut,
+  ScanEye,
+  FlaskConical,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import type { UserRole } from '../../types';
@@ -36,6 +38,18 @@ const navItems: NavItem[] = [
     to: '/compare',
     icon: <Layers size={18} />,
     roles: 'all',
+  },
+  {
+    label: 'Analyze Footage',
+    to: '/analyze-footage',
+    icon: <ScanEye size={18} />,
+    roles: ['analyst', 'commander'],
+  },
+  {
+    label: 'Test Model',
+    to: '/test-model',
+    icon: <FlaskConical size={18} />,
+    roles: ['analyst'],
   },
   // Analyst
   {

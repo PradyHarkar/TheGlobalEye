@@ -1,0 +1,65 @@
+{
+  "_comment": "Submit with: aws sagemaker create-training-job --cli-input-json file://infrastructure/sagemaker/training-job.json --region ap-southeast-2",
+  "_prereqs": [
+    "1. Deploy GlobalEyeSageMakerStack first: cd infrastructure && cdk deploy GlobalEyeSageMakerStack",
+    "2. Upload annotated training data to s3://global-eye-training-{ACCOUNT}/training/",
+    "3. Replace {ACCOUNT} and {ROLE_ARN} below with values from CDK outputs",
+    "4. Minimum 500 annotated images required for meaningful training"
+  ],
+  "TrainingJobName": "global-eye-yolov8-001",
+  "AlgorithmSpecification": {
+    "TrainingImage": "763104351884.dkr.ecr.ap-southeast-2.amazonaws.com/pytorch-training:2.0.1-gpu-py310-cu118-ubuntu20.04-sagemaker",
+    "TrainingInputMode": "File",
+    "EnableSageMakerMetricsTimeSeries": true,
+    "MetricDefinitions": [
+      { "Name": "train:loss", "Regex": "train/box_loss: ([0-9\\.]+)" },
+      { "Name": "val:mAP50",  "Regex": "metrics/mAP50\\(B\\): ([0-9\\.]+)" },
+      { "Name": "val:mAP50-95", "Regex": "metrics/mAP50-95\\(B\\): ([0-9\\.]+)" }
+    ]
+  },
+  "RoleArn": "REPLACE_WITH_CDK_OUTPUT_GlobalEye-SageMakerRoleArn",
+  "InputDataConfig": [
+    {
+      "ChannelName": "training",
+      "DataSource": {
+        "S3DataSource": {
+          "S3DataType": "S3Prefix",
+          "S3Uri": "s3://global-eye-training-REPLACE_ACCOUNT/training/",
+          "S3DataDistributionType": "FullyReplicated"
+        }
+      },
+      "ContentType": "application/x-image",
+      "InputMode": "File"
+    }
+  ],
+  "OutputDataConfig": {
+    "S3OutputPath": "s3://global-eye-training-REPLACE_ACCOUNT/models/production/"
+  },
+  "ResourceConfig": {
+    "InstanceType": "ml.g4dn.xlarge",
+    "InstanceCount": 1,
+    "VolumeSizeInGB": 50
+  },
+  "HyperParameters": {
+    "epochs": "100",
+    "batch": "16",
+    "imgsz": "640",
+    "weights": "yolov8n.pt",
+    "data": "/opt/ml/input/data/training/dataset.yaml",
+    "project": "/opt/ml/model",
+    "name": "global-eye-leak-detector",
+    "patience": "20",
+    "save_period": "10"
+  },
+  "StoppingCondition": {
+    "MaxRuntimeInSeconds": 43200
+  },
+  "EnableManagedSpotTraining": true,
+  "CheckpointConfig": {
+    "S3Uri": "s3://global-eye-training-REPLACE_ACCOUNT/models/checkpoints/"
+  },
+  "Tags": [
+    { "Key": "Project", "Value": "GlobalEye" },
+    { "Key": "Environment", "Value": "dev" }
+  ]
+}
